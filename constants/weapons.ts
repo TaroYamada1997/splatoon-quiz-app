@@ -1122,10 +1122,10 @@ export const weapons: Weapon[] = [
   {
     main: "パラシェルター",
     sub: subWeapons.sprinkler,
-    special: specialWeapons.jetPack,
+    special: specialWeapons.tripleInkstrike,
     mainImg: "/main/37.png",
     subImg: subImg.スプリンクラー,
-    specialImg: specialImg.ジェットパック,
+    specialImg: specialImg.トリプルトルネード,
   },
   {
     main: "パラシェルターソレーラ",
@@ -1162,7 +1162,7 @@ export const weapons: Weapon[] = [
     specialImg: specialImg.サメライド,
   },
   {
-    main: "スパイガジェットガジェットソレ－ラ",
+    main: "スパイガジェットソレーラ",
     sub: subWeapons.torpedo,
     special: specialWeapons.splattercolorScreen,
     mainImg: "/main/スパイガジェットソレーラ.png",
@@ -1333,5 +1333,81 @@ export const weapons: Weapon[] = [
     mainImg: "/main/フルイドVカスタム.png.webp",
     subImg: subImg.ポイントセンサー,
     specialImg: specialImg.ホップソナー,
+  },
+  /**
+   * 追加ブキ
+   * ルーレットの共有URLは配列の添字を使うため、新しいブキは途中に挿入せず末尾に追加する
+   */
+  {
+    main: "RブラスターエリートWNTR",
+    sub: subWeapons.suctionBomb,
+    special: specialWeapons.tacticooler,
+    mainImg: "/main/RブラスターエリートWNTR.png",
+    subImg: subImg.キューバンボム,
+    specialImg: specialImg.エナジースタンド,
+  },
+  {
+    main: "デュアルスイーパーカスタム",
+    sub: subWeapons.jumpBeacon,
+    special: specialWeapons.superChump,
+    mainImg: "/main/デュアルスイーパーカスタム.png",
+    subImg: subImg.ジャンプビーコン,
+    specialImg: specialImg.デコイチラシ,
+  },
+  {
+    main: "ヴァリアブルローラーフォイル",
+    sub: subWeapons.suctionBomb,
+    special: specialWeapons.splattercolorScreen,
+    mainImg: "/main/ヴァリアブルローラーフォイル.png",
+    subImg: subImg.キューバンボム,
+    specialImg: specialImg.スミナガシート,
+  },
+  {
+    main: "14式竹筒銃・乙",
+    sub: subWeapons.fizzyBomb,
+    special: specialWeapons.superChump,
+    mainImg: "/main/14式竹筒銃・乙.png",
+    subImg: subImg.タンサンボム,
+    specialImg: specialImg.デコイチラシ,
+  },
+  {
+    main: "スプラスコープ",
+    sub: subWeapons.splatBomb,
+    special: specialWeapons.inkVac,
+    mainImg: "/main/スプラスコープ.png",
+    subImg: subImg.スプラッシュボム,
+    specialImg: specialImg.キューインキ,
+  },
+  {
+    main: "スプラスコープコラボ",
+    sub: subWeapons.splashWall,
+    special: specialWeapons.tripleInkstrike,
+    mainImg: "/main/スプラスコープコラボ.png",
+    subImg: subImg.スプラッシュシールド,
+    specialImg: specialImg.トリプルトルネード,
+  },
+  {
+    main: "スプラスコープFRST",
+    sub: subWeapons.sprinkler,
+    special: specialWeapons.crabTank,
+    mainImg: "/main/スプラスコープFRST.png",
+    subImg: subImg.スプリンクラー,
+    specialImg: specialImg.カニタンク,
+  },
+  {
+    main: "4Kスコープ",
+    sub: subWeapons.inkMine,
+    special: specialWeapons.waveBreaker,
+    mainImg: "/main/4Kスコープ.png",
+    subImg: subImg.トラップ,
+    specialImg: specialImg.ホップソナー,
+  },
+  {
+    main: "4Kスコープカスタム",
+    sub: subWeapons.jumpBeacon,
+    special: specialWeapons.krakenRoyale,
+    mainImg: "/main/4Kスコープカスタム.png",
+    subImg: subImg.ジャンプビーコン,
+    specialImg: specialImg.テイオウイカ,
   },
 ];
