@@ -32,7 +32,11 @@ export default function QuizPage() {
   const generateQuestion = () => {
     const questionWeapon = weapons[Math.floor(Math.random() * weapons.length)];
     const incorrectOptions = weapons
-      .filter((w) => w.main !== questionWeapon.main)
+      // サブとスペシャルが同じブキ（スコープ付きなど）は正解が複数になるため除外
+      .filter(
+        (w) =>
+          w.sub !== questionWeapon.sub || w.special !== questionWeapon.special
+      )
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
       .map((w) => w.main);
