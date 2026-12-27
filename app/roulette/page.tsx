@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { ChevronDown } from "lucide-react";
 import { weapons, Weapon } from "@/constants/weapons";
 
 const MAX_PLAYERS = 8;
@@ -21,8 +22,17 @@ interface SpinState {
   settled: boolean;
 }
 
-function randomWeapon(): Weapon {
-  return weapons[Math.floor(Math.random() * weapons.length)];
+function randomWeapon(pool: Weapon[] = weapons): Weapon {
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** pool から重複なしで count 個選ぶ */
+function drawUnique(pool: Weapon[], count: number): Weapon[] {
+  const rest = [...pool];
+  return Array.from(
+    { length: Math.min(count, rest.length) },
+    () => rest.splice(Math.floor(Math.random() * rest.length), 1)[0]
+  );
 }
 
 function encodeResults(results: PlayerResult[]): string {
@@ -89,20 +99,32 @@ function RouletteContent() {
     sharedResults ? (searchParams.get("r") ?? "") : ""
   );
   const [copied, setCopied] = useState(false);
+  const [excludeDrawn, setExcludeDrawn] = useState(false);
+  // これまでに出たブキ（重複なし・出た順）
+  const [drawnWeapons, setDrawnWeapons] = useState<Weapon[]>([]);
   const intervalsRef = useRef<(ReturnType<typeof setInterval> | null)[]>([]);
 
+  const pool = useMemo(
+    () =>
+      excludeDrawn
+        ? weapons.filter((w) => !drawnWeapons.includes(w))
+        : weapons,
+    [excludeDrawn, drawnWeapons]
+  );
+  const isPoolShort = pool.length < playerCount;
+
   const spin = useCallback(() => {
-    if (isSpinning) return;
+    if (isSpinning || isPoolShort) return;
     setIsSpinning(true);
     setResults([]);
     setShareEncoded("");
 
-    const finalWeapons = Array.from({ length: playerCount }, () =>
-      randomWeapon()
-    );
+    const finalWeapons = excludeDrawn
+      ? drawUnique(pool, playerCount)
+      : Array.from({ length: playerCount }, () => randomWeapon());
 
     setSpinStates(
-      finalWeapons.map(() => ({ weapon: randomWeapon(), settled: false }))
+      finalWeapons.map(() => ({ weapon: randomWeapon(pool), settled: false }))
     );
 
     intervalsRef.current = finalWeapons.map((finalWeapon, idx) => {
@@ -110,7 +132,7 @@ function RouletteContent() {
       let interval = setInterval(() => {
         setSpinStates((prev) => {
           const next = [...prev];
-          next[idx] = { weapon: randomWeapon(), settled: false };
+          next[idx] = { weapon: randomWeapon(pool), settled: false };
           return next;
         });
       }, FAST_INTERVAL);
@@ -120,7 +142,7 @@ function RouletteContent() {
         interval = setInterval(() => {
           setSpinStates((prev) => {
             const next = [...prev];
-            next[idx] = { weapon: randomWeapon(), settled: false };
+            next[idx] = { weapon: randomWeapon(pool), settled: false };
             return next;
           });
         }, SLOW_INTERVAL);
@@ -141,6 +163,9 @@ function RouletteContent() {
               }));
               const encoded = encodeResults(finalResults);
               setResults(finalResults);
+              setDrawnWeapons((prev) => [
+                ...new Set([...prev, ...finalWeapons]),
+              ]);
               setShareEncoded(encoded);
               setIsSpinning(false);
             }, 300);
@@ -150,7 +175,7 @@ function RouletteContent() {
 
       return slowTimer as unknown as ReturnType<typeof setInterval>;
     });
-  }, [isSpinning, playerCount, playerNames]);
+  }, [isSpinning, isPoolShort, excludeDrawn, pool, playerCount, playerNames]);
 
   const handlePlayerCountChange = (count: number) => {
     setPlayerCount(count);
@@ -241,21 +266,108 @@ function RouletteContent() {
             </div>
           ))}
         </div>
+
+        <div className="mt-5 pt-5 border-t border-gray-100 flex items-center justify-between gap-4">
+          <div>
+            <p
+              id="exclude-drawn-label"
+              className="text-sm font-medium text-gray-700"
+            >
+              一度出たブキを除外する
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {excludeDrawn
+                ? `残り ${pool.length} / ${weapons.length} 種から抽選`
+                : "オンにすると、出たブキは抽選対象から外れます"}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={excludeDrawn}
+            aria-labelledby="exclude-drawn-label"
+            onClick={() => setExcludeDrawn((prev) => !prev)}
+            disabled={isSpinning}
+            className={`relative w-12 h-7 flex-shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+              excludeDrawn ? "bg-yellow-400" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                excludeDrawn ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
+      {/* 出たブキ一覧 */}
+      <details className="group bg-white rounded-xl shadow-md mb-6">
+        <summary className="flex items-center justify-between p-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <span className="text-lg font-bold text-gray-800">
+            出たブキ（{drawnWeapons.length}）
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="w-5 h-5 text-gray-500 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="px-5 pb-5">
+          {drawnWeapons.length === 0 ? (
+            <p className="text-sm text-gray-500">まだ出たブキはありません</p>
+          ) : (
+            <>
+              <ul className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-3 max-h-80 overflow-y-auto">
+                {drawnWeapons.map((weapon) => (
+                  <li
+                    key={weapon.main}
+                    className="flex flex-col items-center text-center"
+                  >
+                    <div className="relative w-14 h-14 mb-1">
+                      <Image
+                        src={weapon.mainImg}
+                        alt=""
+                        fill
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className="text-xs text-gray-700">{weapon.main}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex justify-end mt-4">
+                <button
+                  type="button"
+                  onClick={() => setDrawnWeapons([])}
+                  disabled={isSpinning}
+                  className="px-4 py-2 rounded-lg text-sm font-bold bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  リセット
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </details>
+
       {/* スピンボタン */}
-      <div className="flex justify-center mb-8">
+      <div className="flex flex-col items-center gap-3 mb-8">
         <button
           onClick={spin}
-          disabled={isSpinning}
+          disabled={isSpinning || isPoolShort}
           className={`px-10 py-4 rounded-full text-xl font-bold shadow-lg transition-all duration-200 ${
-            isSpinning
+            isSpinning || isPoolShort
               ? "bg-gray-300 text-gray-500 cursor-not-allowed"
               : "bg-yellow-400 text-gray-900 hover:bg-yellow-500 active:scale-95 hover:shadow-xl"
           }`}
         >
           {isSpinning ? "抽選中..." : results.length > 0 ? "もう一度" : "ルーレット スタート！"}
         </button>
+        {isPoolShort && !isSpinning && (
+          <p role="alert" className="text-sm text-red-600 text-center">
+            残りのブキが人数より少ないため抽選できません。「出たブキ」をリセットするか、除外をオフにしてください。
+          </p>
+        )}
       </div>
 
       {/* スピン中の表示 */}
