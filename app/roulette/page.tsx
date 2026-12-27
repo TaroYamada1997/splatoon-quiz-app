@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { ChevronDown } from "lucide-react";
 import { weapons, Weapon } from "@/constants/weapons";
 
 const MAX_PLAYERS = 8;
@@ -21,8 +22,17 @@ interface SpinState {
   settled: boolean;
 }
 
-function randomWeapon(): Weapon {
-  return weapons[Math.floor(Math.random() * weapons.length)];
+function randomWeapon(pool: Weapon[] = weapons): Weapon {
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** pool から重複なしで count 個選ぶ */
+function drawUnique(pool: Weapon[], count: number): Weapon[] {
+  const rest = [...pool];
+  return Array.from(
+    { length: Math.min(count, rest.length) },
+    () => rest.splice(Math.floor(Math.random() * rest.length), 1)[0]
+  );
 }
 
 function encodeResults(results: PlayerResult[]): string {
@@ -59,6 +69,69 @@ function buildXText(results: PlayerResult[], url: string): string {
   );
 }
 
+interface WeaponCardProps {
+  name: string;
+  weapon: Weapon;
+  settled: boolean;
+}
+
+function WeaponCard({ name, weapon, settled }: WeaponCardProps) {
+  return (
+    <div
+      className={`bg-white rounded-xl shadow-md p-4 flex flex-col items-center text-center transition-all duration-150 ${
+        settled ? "ring-2 ring-yellow-400" : ""
+      }`}
+    >
+      <p className="text-sm font-bold text-gray-700 mb-2 truncate w-full">
+        {name}
+      </p>
+      <div className="flex items-center gap-1 mb-2">
+        <div className="relative w-20 h-20">
+          <Image
+            src={weapon.mainImg}
+            alt={settled ? weapon.main : ""}
+            fill
+            className={`object-contain transition-opacity duration-100 ${
+              settled ? "opacity-100" : "opacity-70"
+            }`}
+          />
+        </div>
+        {/* 抽選中も幅を確保し、確定時にレイアウトが動かないようにする */}
+        <div className="flex flex-col gap-2 w-6">
+          {settled && (
+            <>
+              <div className="relative w-6 h-6" title={weapon.sub}>
+                <Image
+                  src={weapon.subImg}
+                  alt={weapon.sub}
+                  fill
+                  className="object-contain"
+                />
+              </div>
+              <div className="relative w-6 h-6" title={weapon.special}>
+                <Image
+                  src={weapon.specialImg}
+                  alt={weapon.special}
+                  fill
+                  className="object-contain"
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {/* 長い名前が2行になっても高さが変わらないようにする */}
+      <p
+        className={`text-xs font-medium min-h-8 flex items-center ${
+          settled ? "text-gray-900" : "text-gray-400"
+        }`}
+      >
+        {settled ? weapon.main : "..."}
+      </p>
+    </div>
+  );
+}
+
 function RouletteContent() {
   const searchParams = useSearchParams();
 
@@ -89,20 +162,32 @@ function RouletteContent() {
     sharedResults ? (searchParams.get("r") ?? "") : ""
   );
   const [copied, setCopied] = useState(false);
+  const [excludeDrawn, setExcludeDrawn] = useState(false);
+  // これまでに出たブキ（重複なし・出た順）
+  const [drawnWeapons, setDrawnWeapons] = useState<Weapon[]>([]);
   const intervalsRef = useRef<(ReturnType<typeof setInterval> | null)[]>([]);
 
+  const pool = useMemo(
+    () =>
+      excludeDrawn
+        ? weapons.filter((w) => !drawnWeapons.includes(w))
+        : weapons,
+    [excludeDrawn, drawnWeapons]
+  );
+  const isPoolShort = pool.length < playerCount;
+
   const spin = useCallback(() => {
-    if (isSpinning) return;
+    if (isSpinning || isPoolShort) return;
     setIsSpinning(true);
     setResults([]);
     setShareEncoded("");
 
-    const finalWeapons = Array.from({ length: playerCount }, () =>
-      randomWeapon()
-    );
+    const finalWeapons = excludeDrawn
+      ? drawUnique(pool, playerCount)
+      : Array.from({ length: playerCount }, () => randomWeapon());
 
     setSpinStates(
-      finalWeapons.map(() => ({ weapon: randomWeapon(), settled: false }))
+      finalWeapons.map(() => ({ weapon: randomWeapon(pool), settled: false }))
     );
 
     intervalsRef.current = finalWeapons.map((finalWeapon, idx) => {
@@ -110,7 +195,7 @@ function RouletteContent() {
       let interval = setInterval(() => {
         setSpinStates((prev) => {
           const next = [...prev];
-          next[idx] = { weapon: randomWeapon(), settled: false };
+          next[idx] = { weapon: randomWeapon(pool), settled: false };
           return next;
         });
       }, FAST_INTERVAL);
@@ -120,7 +205,7 @@ function RouletteContent() {
         interval = setInterval(() => {
           setSpinStates((prev) => {
             const next = [...prev];
-            next[idx] = { weapon: randomWeapon(), settled: false };
+            next[idx] = { weapon: randomWeapon(pool), settled: false };
             return next;
           });
         }, SLOW_INTERVAL);
@@ -141,6 +226,9 @@ function RouletteContent() {
               }));
               const encoded = encodeResults(finalResults);
               setResults(finalResults);
+              setDrawnWeapons((prev) => [
+                ...new Set([...prev, ...finalWeapons]),
+              ]);
               setShareEncoded(encoded);
               setIsSpinning(false);
             }, 300);
@@ -150,7 +238,7 @@ function RouletteContent() {
 
       return slowTimer as unknown as ReturnType<typeof setInterval>;
     });
-  }, [isSpinning, playerCount, playerNames]);
+  }, [isSpinning, isPoolShort, excludeDrawn, pool, playerCount, playerNames]);
 
   const handlePlayerCountChange = (count: number) => {
     setPlayerCount(count);
@@ -189,6 +277,13 @@ function RouletteContent() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  const cards: WeaponCardProps[] = isSpinning
+    ? spinStates.slice(0, playerCount).map((state, idx) => ({
+        name: playerNames[idx] || `プレイヤー${idx + 1}`,
+        ...state,
+      }))
+    : results.map((result) => ({ ...result, settled: true }));
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-5xl">
@@ -241,122 +336,124 @@ function RouletteContent() {
             </div>
           ))}
         </div>
+
+        <div className="mt-5 pt-5 border-t border-gray-100 flex items-center justify-between gap-4">
+          <div>
+            <p
+              id="exclude-drawn-label"
+              className="text-sm font-medium text-gray-700"
+            >
+              一度出たブキを除外する
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {excludeDrawn
+                ? `残り ${pool.length} / ${weapons.length} 種から抽選`
+                : "オンにすると、出たブキは抽選対象から外れます"}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={excludeDrawn}
+            aria-labelledby="exclude-drawn-label"
+            onClick={() => setExcludeDrawn((prev) => !prev)}
+            disabled={isSpinning}
+            className={`relative w-12 h-7 flex-shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+              excludeDrawn ? "bg-yellow-400" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                excludeDrawn ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
+      {/* 出たブキ一覧 */}
+      <details className="group bg-white rounded-xl shadow-md mb-6">
+        <summary className="flex items-center justify-between p-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <span className="text-lg font-bold text-gray-800">
+            出たブキ（{drawnWeapons.length}）
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="w-5 h-5 text-gray-500 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="px-5 pb-5">
+          {drawnWeapons.length === 0 ? (
+            <p className="text-sm text-gray-500">まだ出たブキはありません</p>
+          ) : (
+            <>
+              <ul className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-3 max-h-80 overflow-y-auto">
+                {drawnWeapons.map((weapon) => (
+                  <li
+                    key={weapon.main}
+                    className="flex flex-col items-center text-center"
+                  >
+                    <div className="relative w-14 h-14 mb-1">
+                      <Image
+                        src={weapon.mainImg}
+                        alt=""
+                        fill
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className="text-xs text-gray-700">{weapon.main}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex justify-end mt-4">
+                <button
+                  type="button"
+                  onClick={() => setDrawnWeapons([])}
+                  disabled={isSpinning}
+                  className="px-4 py-2 rounded-lg text-sm font-bold bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  リセット
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </details>
+
       {/* スピンボタン */}
-      <div className="flex justify-center mb-8">
+      <div className="flex flex-col items-center gap-3 mb-8">
         <button
           onClick={spin}
-          disabled={isSpinning}
+          disabled={isSpinning || isPoolShort}
           className={`px-10 py-4 rounded-full text-xl font-bold shadow-lg transition-all duration-200 ${
-            isSpinning
+            isSpinning || isPoolShort
               ? "bg-gray-300 text-gray-500 cursor-not-allowed"
               : "bg-yellow-400 text-gray-900 hover:bg-yellow-500 active:scale-95 hover:shadow-xl"
           }`}
         >
           {isSpinning ? "抽選中..." : results.length > 0 ? "もう一度" : "ルーレット スタート！"}
         </button>
+        {isPoolShort && !isSpinning && (
+          <p role="alert" className="text-sm text-red-600 text-center">
+            残りのブキが人数より少ないため抽選できません。「出たブキ」をリセットするか、除外をオフにしてください。
+          </p>
+        )}
       </div>
 
-      {/* スピン中の表示 */}
-      {isSpinning && spinStates.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
-          {spinStates.slice(0, playerCount).map((state, idx) => (
-            <div
-              key={idx}
-              className={`bg-white rounded-xl shadow-md p-4 flex flex-col items-center text-center transition-all duration-150 ${
-                state.settled ? "ring-2 ring-yellow-400" : ""
-              }`}
-            >
-              <p className="text-sm font-bold text-gray-700 mb-2 truncate w-full">
-                {playerNames[idx] || `プレイヤー${idx + 1}`}
-              </p>
-              <div className="relative w-20 h-20 mb-2">
-                <Image
-                  src={state.weapon.mainImg}
-                  alt={state.weapon.main}
-                  fill
-                  className={`object-contain transition-opacity duration-100 ${
-                    state.settled ? "opacity-100" : "opacity-70"
-                  }`}
-                />
-              </div>
-              <p
-                className={`text-xs font-medium ${
-                  state.settled ? "text-gray-900" : "text-gray-400"
-                }`}
-              >
-                {state.settled ? state.weapon.main : "..."}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 結果表示 */}
-      {results.length > 0 && !isSpinning && (
+      {/* 抽選中・結果表示（同じカードを使い、切り替わっても大きさを変えない） */}
+      {cards.length > 0 && (
         <div>
           <h2 className="text-2xl font-bold text-center text-gray-800 mb-5">
-            結果発表！
+            {isSpinning ? "抽選中..." : "結果発表！"}
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {results.map((result, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-xl shadow-lg overflow-hidden border-2 border-yellow-400"
-              >
-                <div className="bg-yellow-400 px-4 py-2">
-                  <p className="font-bold text-gray-900 truncate">
-                    {result.name}
-                  </p>
-                </div>
-                <div className="p-4 flex flex-col items-center">
-                  <div className="relative w-24 h-24 mb-3">
-                    <Image
-                      src={result.weapon.mainImg}
-                      alt={result.weapon.main}
-                      fill
-                      className="object-contain"
-                    />
-                  </div>
-                  <p className="font-bold text-gray-900 text-center mb-3 text-sm">
-                    {result.weapon.main}
-                  </p>
-                  <div className="w-full space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className="relative w-6 h-6 flex-shrink-0">
-                        <Image
-                          src={result.weapon.subImg}
-                          alt={result.weapon.sub}
-                          fill
-                          className="object-contain"
-                        />
-                      </div>
-                      <span className="text-xs text-gray-600">
-                        {result.weapon.sub}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="relative w-6 h-6 flex-shrink-0">
-                        <Image
-                          src={result.weapon.specialImg}
-                          alt={result.weapon.special}
-                          fill
-                          className="object-contain"
-                        />
-                      </div>
-                      <span className="text-xs text-gray-600">
-                        {result.weapon.special}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {cards.map((card, idx) => (
+              <WeaponCard key={idx} {...card} />
             ))}
           </div>
 
           {/* シェアセクション */}
-          {shareEncoded && (
+          {shareEncoded && !isSpinning && (
             <div className="mt-6 bg-gray-50 border border-gray-200 rounded-xl p-4">
               <p className="text-sm font-bold text-gray-700 mb-3">
                 結果をシェア
