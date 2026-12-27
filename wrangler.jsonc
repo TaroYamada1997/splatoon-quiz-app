@@ -6,5 +6,7 @@
   "assets": {
     "directory": "./out",
     "not_found_handling": "404-page"
-  }
+  },
+  // main 以外のブランチのビルドで実行される `wrangler preview` に必要（空でよい）
+  "previews": {}
 }
