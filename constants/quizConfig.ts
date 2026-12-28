@@ -27,3 +27,24 @@ export const quizConfigs: Record<string, QuizConfig> = {
     totalQuestions: 30,
   },
 };
+
+/** weapon: ブキを当てる / kit: サブとスペシャルを当てる */
+export type QuizMode = "weapon" | "kit";
+
+export const quizModes: Record<
+  QuizMode,
+  { title: string; description: string; question: string; path: string }
+> = {
+  weapon: {
+    title: "ブキ当て",
+    description: "サブとスペシャルからメインブキを当てよう！",
+    question: "このブキの組み合わせは？",
+    path: "",
+  },
+  kit: {
+    title: "サブ・スペシャル当て",
+    description: "メインブキからサブとスペシャルを当てよう！",
+    question: "このブキのサブとスペシャルは？",
+    path: "/reverse",
+  },
+};
